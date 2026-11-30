@@ -1,0 +1,60 @@
+name: GitHub Pages 배포
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: true
+defaults:
+  run:
+    working-directory: senior-voice-studio
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: senior-voice-studio/package-lock.json
+      - run: npm ci
+      - name: 주소 앞부분 정하기
+        id: base
+        run: |
+          REPO="${GITHUB_REPOSITORY#*/}"
+          OWNER="${GITHUB_REPOSITORY_OWNER,,}"
+          if [ "${REPO,,}" = "$OWNER.github.io" ]; then echo "path=" >> $GITHUB_OUTPUT; else echo "path=/$REPO" >> $GITHUB_OUTPUT; fi
+      - name: 서버 전용 코드 빼기
+        run: rm -rf app/api
+      - name: 앱 만들기
+        env:
+          NEXT_PUBLIC_STATIC: 'true'
+          NEXT_PUBLIC_BASE_PATH: ${{ steps.base.outputs.path }}
+          NEXT_PUBLIC_GEMINI_API_KEY: ${{ vars.NEXT_PUBLIC_GEMINI_API_KEY }}
+          NEXT_PUBLIC_SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ vars.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+          NEXT_PUBLIC_GOOGLE_CLIENT_ID: ${{ vars.NEXT_PUBLIC_GOOGLE_CLIENT_ID }}
+          NEXT_PUBLIC_POE_PROXY: ${{ vars.NEXT_PUBLIC_POE_PROXY }}
+          NEXT_PUBLIC_POE_VIDEO: ${{ vars.NEXT_PUBLIC_POE_VIDEO }}
+          NEXT_PUBLIC_LOGIN_PROVIDERS: ${{ vars.NEXT_PUBLIC_LOGIN_PROVIDERS }}
+          NEXT_PUBLIC_COMPANY_NAME: ${{ vars.NEXT_PUBLIC_COMPANY_NAME }}
+          NEXT_PUBLIC_CONTACT_EMAIL: ${{ vars.NEXT_PUBLIC_CONTACT_EMAIL }}
+        run: npm run build && touch out/.nojekyll
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: senior-voice-studio/out
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
